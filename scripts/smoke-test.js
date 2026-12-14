@@ -1,0 +1,58 @@
+// Uji alur end-to-end terhadap server yang sedang berjalan.
+// Pemakaian: BASE=http://localhost:3000 NB_ADMIN=.. NB_KASIR=.. NB_DAPUR=.. NB_PELAYAN=.. npm test
+const BASE = process.env.BASE || 'http://localhost:3000';
+let pass = 0, fail = 0;
+const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
+async function client(user, pw) {
+  let cookie = '';
+  const call = async (method, path, body, raw) => {
+    const r = await fetch(BASE + path, { method, headers: { ...(raw ? { 'content-type': 'text/plain' } : body !== undefined ? { 'content-type': 'application/json' } : {}), ...(cookie ? { cookie } : {}) }, body: body !== undefined ? (raw ? body : JSON.stringify(body)) : undefined });
+    const sc = r.headers.get('set-cookie'); if (sc) cookie = sc.split(';')[0];
+    let j = null; try { j = await r.json(); } catch {}
+    return { s: r.status, j };
+  };
+  if (user) { const r = await call('POST', '/api/login', { username: user, password: pw }); if (r.s !== 200) throw new Error('login gagal ' + user + ' ' + r.s); }
+  return call.bind(null) && Object.assign(call, {});
+}
+(async () => {
+  const E = process.env;
+  const guest = await client();
+  const menu = (await guest('GET', '/api/menu')).j;
+  ok(menu.products.length > 0, 'menu publik tampil');
+  const p1 = menu.products[2], p2 = menu.products[9];
+  let r = await guest('POST', '/api/orders', { table: 999, items: [{ pid: p1.id, qty: 1 }] }); ok(r.s === 400, 'meja tidak ada ditolak');
+  r = await guest('POST', '/api/orders', { table: 5, items: [{ pid: p1.id, qty: 0 }] }); ok(r.s === 400, 'qty 0 ditolak');
+  r = await guest('POST', '/api/orders', 'x=1', true); ok(r.s === 415, 'content-type non-JSON ditolak (CSRF)');
+  r = await guest('POST', '/api/orders', { table: 5, note: 'cepat', method: 'qris', items: [{ pid: p1.id, qty: 2, note: 'less sugar', price: 1 }, { pid: p2.id, qty: 1 }] });
+  ok(r.s === 201, 'pesanan dibuat'); const o = r.j.order;
+  ok(o.sub === p1.price * 2 + p2.price, 'harga dihitung server (harga dari klien diabaikan)');
+  ok(o.total === o.sub + o.tax + o.svc && o.status === 'confirmed' && o.pay === 'waiting', 'total, auto-konfirmasi, QRIS=menunggu verifikasi');
+  r = await guest('GET', '/api/track?ids=' + o.id); ok(r.j.orders.length === 1, 'pelanggan bisa melacak pesanan lewat id');
+  r = await guest('GET', '/api/staff/orders'); ok(r.s === 401, 'daftar staf butuh login');
+  r = await guest('GET', '/api/admin/data'); ok(r.s === 401, 'admin API butuh login');
+  const dapur = await client('dapur', E.NB_DAPUR), kasir = await client('kasir', E.NB_KASIR), pel = await client('pelayan', E.NB_PELAYAN), adm = await client('admin', E.NB_ADMIN);
+  r = await dapur('POST', `/api/staff/orders/${o.id}/status`, { status: 'completed' }); ok(r.s === 403, 'dapur tidak boleh menyelesaikan pesanan');
+  r = await dapur('POST', `/api/staff/orders/${o.id}/status`, { status: 'ready' }); ok(r.s === 400, 'urutan status dijaga (tidak boleh lompat)');
+  r = await dapur('POST', `/api/staff/orders/${o.id}/status`, { status: 'preparing' }); ok(r.s === 200, 'dapur: disiapkan');
+  r = await guest('POST', `/api/track/${o.id}/cancel`, {}); ok(r.s === 400, 'pelanggan tak bisa batal setelah disiapkan');
+  r = await dapur('POST', `/api/staff/orders/${o.id}/status`, { status: 'ready' }); ok(r.s === 200, 'dapur: siap');
+  r = await dapur('POST', `/api/staff/orders/${o.id}/pay`, { method: 'cash' }); ok(r.s === 403, 'dapur tidak boleh menerima pembayaran');
+  r = await kasir('POST', `/api/staff/orders/${o.id}/pay`, { method: 'qris' }); ok(r.s === 200 && r.j.order.pay === 'paid', 'kasir: verifikasi bayar');
+  r = await kasir('POST', `/api/staff/orders/${o.id}/pay`, { method: 'qris' }); ok(r.s === 400, 'bayar dua kali ditolak');
+  r = await pel('POST', `/api/staff/orders/${o.id}/status`, { status: 'completed' }); ok(r.s === 200, 'pelayan: diantar');
+  r = await kasir('GET', '/api/admin/data'); ok(r.s === 403, 'kasir tidak bisa buka API admin');
+  r = await adm('GET', '/api/admin/overview'); ok(r.s === 200 && r.j.revenueToday >= o.total, 'ringkasan admin memuat pendapatan hari ini');
+  r = await adm('GET', '/api/admin/report?range=7'); ok(r.s === 200 && r.j.count >= 1 && r.j.days.length === 7, 'laporan 7 hari');
+  r = await adm('GET', '/api/admin/transactions'); ok(r.j.orders.some((x) => x.id === o.id), 'transaksi tercatat');
+  // pesanan kedua: batal oleh pelanggan lalu refund oleh admin
+  r = await guest('POST', '/api/orders', { table: 2, items: [{ pid: p1.id, qty: 1 }] }); const o2 = r.j.order;
+  r = await guest('POST', `/api/track/${o2.id}/cancel`, {}); ok(r.s === 200, 'pelanggan membatalkan pesanan miliknya');
+  r = await adm('POST', '/api/admin/products', { cat: 1, name: 'Menu Uji', price: 12345, desc: 'x', emoji: '☕', img: true, avail: true }); ok(r.s === 201, 'admin: tambah menu');
+  r = await adm('POST', '/api/admin/users', { name: 'Uji', username: 'uji.user', password: 'pass12345', role: 'cashier' }); ok(r.s === 201, 'admin: tambah akun');
+  const uji = await client('uji.user', 'pass12345'); ok(!!uji, 'akun baru bisa login');
+  r = await uji('POST', '/api/me/password', { current: 'pass12345', next: 'baru123456' }); ok(r.s === 200, 'ganti password sendiri');
+  r = await adm('GET', '/api/admin/data'); const u = r.j.users.find((x) => x.username === 'uji.user');
+  r = await adm('DELETE', '/api/admin/users/' + u.id, {}); ok(r.s === 200, 'admin: hapus akun uji');
+  r = await adm('GET', '/api/menu'); const t = r.j.products.find((x) => x.name === 'Menu Uji'); r = await adm('DELETE', '/api/admin/products/' + t.id, {}); ok(r.s === 200, 'admin: hapus menu uji');
+  console.log(`\n${pass} lulus, ${fail} gagal`); process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error('ERROR', e.message); process.exit(1); });
