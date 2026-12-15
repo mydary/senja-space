@@ -47,7 +47,10 @@ async function client(user, pw) {
   // pesanan kedua: batal oleh pelanggan lalu refund oleh admin
   r = await guest('POST', '/api/orders', { table: 2, items: [{ pid: p1.id, qty: 1 }] }); const o2 = r.j.order;
   r = await guest('POST', `/api/track/${o2.id}/cancel`, {}); ok(r.s === 200, 'pelanggan membatalkan pesanan miliknya');
-  r = await adm('POST', '/api/admin/products', { cat: 1, name: 'Menu Uji', price: 12345, desc: 'x', emoji: '☕', img: true, avail: true }); ok(r.s === 201, 'admin: tambah menu');
+  const IMG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+  r = await adm('POST', '/api/admin/products', { cat: 1, name: 'Menu Uji Jahat', price: 12345, desc: 'x', emoji: '☕', img: true, avail: true, image: 'data:text/html;base64,PHNjcmlwdD4=' }); ok(r.s === 400, 'admin: gambar menu non-gambar ditolak');
+  r = await adm('POST', '/api/admin/products', { cat: 1, name: 'Menu Uji', price: 12345, desc: 'x', emoji: '☕', img: true, avail: true, image: IMG }); ok(r.s === 201, 'admin: tambah menu dengan gambar');
+  r = await guest('GET', '/api/menu'); ok((r.j.products.find((x) => x.name === 'Menu Uji') || {}).image === IMG, 'gambar menu tampil di menu publik');
   r = await adm('POST', '/api/admin/users', { name: 'Uji', username: 'uji.user', password: 'pass12345', role: 'cashier' }); ok(r.s === 201, 'admin: tambah akun');
   const uji = await client('uji.user', 'pass12345'); ok(!!uji, 'akun baru bisa login');
   r = await uji('POST', '/api/me/password', { current: 'pass12345', next: 'baru123456' }); ok(r.s === 200, 'ganti password sendiri');
