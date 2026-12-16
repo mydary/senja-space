@@ -215,7 +215,7 @@ function render(){
   const v={menu:vMenu,track:vTrack,login:vLogin,admin:vAdmin,cashier:vCashier,kitchen:vKitchen}[ui.route]();
   const cust=ui.route==='menu'||ui.route==='track';
   document.body.className=cust?'cust':'';
-  document.title=db.settings.name+(db.settings.tagline?' — '+db.settings.tagline:'');
+  document.title=db.settings.name+(db.settings.tagline?' | '+db.settings.tagline:'');
   $('#app').innerHTML=(cust?`<div class="phone">${v}${tabbar()}</div>`:header()+v)+modalHTML();
   window.scrollTo(0,y);postRender();
 }
