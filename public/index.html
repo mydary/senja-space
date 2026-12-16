@@ -109,6 +109,16 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 
 .tagl{display:inline-block;margin-top:4px;background:var(--orange);border:1.5px solid var(--ink);border-radius:99px;padding:1px 12px;font-size:12px;font-weight:600}
 .desc{margin:12px 0 0;font-size:13.5px;line-height:1.5;color:var(--mute);font-style:italic}
+/* header pelanggan di atas foto latar (public/img/background.jpg) */
+.cheadbg{margin:-24px -20px 0;padding:24px 20px 14px;background:linear-gradient(rgba(24,14,8,.52),rgba(24,14,8,.38)),url(/img/background.jpg) center/cover no-repeat #241408}
+.cheadbg h1.big{color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.55)}
+.cheadbg .tagl{color:var(--ink);border-color:rgba(255,255,255,.9);box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.cheadbg .desc{color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.65)}
+.cheadbg .circ{background:var(--cream);color:var(--ink);border-color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.cheadbg .search{background:#fffdf4;border:1.5px solid rgba(255,255,255,.9);box-shadow:0 4px 14px rgba(0,0,0,.35);color:var(--ink);margin:16px 0 0}
+.cheadbg .search svg{color:var(--od);flex:none}
+.cheadbg .search input{color:var(--ink)}
+.cheadbg .search input::placeholder{color:#8a7a66;opacity:1}
 @media print{body *{visibility:hidden}.printable,.printable *{visibility:visible}.printable{position:absolute;left:0;top:0;width:100%}.noprint,.top{display:none!important}.modal-bg{background:none!important}.modal{border:0!important;max-height:none!important}.card{break-inside:avoid}}
 </style>
 </head>
@@ -229,9 +239,9 @@ function vMenu(){
   if(!ui.table)return `<div class="cw"><h1 class="big">${esc(db.settings.name)}</h1><div class="mute">${esc(db.settings.tagline)}</div>
   <div class="welcome"><div style="padding-bottom:20px"><h2 style="font-size:22px">Selamat datang!</h2><p style="font-size:13px;margin:6px 0 0">${esc(db.settings.description)}</p><p style="font-size:13px;margin:8px 0 0"><b>Pindai QR Code di meja Anda untuk mulai memesan.</b></p></div><img src="/img/cup.png" alt=""></div>
   <p class="mute">Setiap meja memiliki QR Code sendiri. Jika kamera tidak membuka halaman ini otomatis, minta bantuan pelayan.</p></div>`;
-  return `<div class="cw"><div class="chead"><div><h1 class="big">${esc(db.settings.name)}</h1><div class="tagl">${esc(db.settings.tagline)}</div></div><div class="sp"></div><span class="circ" style="cursor:default">Meja ${ui.table}</span></div>
+  return `<div class="cw"><div class="cheadbg"><div class="chead"><div><h1 class="big">${esc(db.settings.name)}</h1><div class="tagl">${esc(db.settings.tagline)}</div></div><div class="sp"></div><span class="circ" style="cursor:default">Meja ${ui.table}</span></div>
   ${db.settings.description?`<p class="desc">${esc(db.settings.description)}</p>`:''}
-  <div class="search">${svg('srch')}<input id="q" placeholder="Cari menu…" value="${esc(ui.q)}" oninput="A.search(this.value)"></div>
+  <div class="search">${svg('srch')}<input id="q" placeholder="Cari menu…" value="${esc(ui.q)}" oninput="A.search(this.value)"></div></div>
   <div class="ctabs"><span class="${ui.cat==='all'?'on':''}" onclick="A.setCat('all')">Semua</span>${db.cats.map(c=>`<span class="${ui.cat===c.id?'on':''}" onclick="A.setCat(${c.id})">${esc(c.name)}</span>`).join('')}</div>
   <div id="menuList">${menuList()}</div></div>`;
 }
