@@ -348,7 +348,11 @@ function modalHTML(){
   const m=ui.modal;if(!m)return '';
   let h='',cls='';
   if(m.t==='product'){const p=db.products.find(x=>x.id===m.d);if(!p)return '';cls='det';
-    const qn=p.cat===db.cats[0]?.id||p.cat===db.cats[1]?.id?['Less sugar','Tanpa es','Extra es']:['Pedas','Tidak pedas','Dibungkus'];
+    const cn=cname(p.cat).toLowerCase();
+    const qn=/kopi|minum|jus|teh|cokelat|drink|coffee/.test(cn)?['Less sugar','Tanpa es','Extra es']
+      :/dessert|kue|cake/.test(cn)?['Kurang manis','Dibungkus','Tanpa topping']
+      :/makanan|berat|nasi|mie|main/.test(cn)?['Pedas','Tidak pedas','Dibungkus']
+      :['Dibungkus','Dipisah'];
     h=`<div class="dtop"><button class="circ" onclick="A.close()">← Kembali</button><h2 style="margin-top:16px">${esc(p.name)}</h2><div class="sub">${esc(cname(p.cat))}</div>${p.image?`<img class="dimg" src="${esc(p.image)}" alt="" style="width:170px;height:190px;object-fit:cover;border-radius:22px;border:2px solid var(--ink)">`:p.img?'<img class="dimg" src="/img/cup.png" alt="">':`<div class="dbig">${esc(p.emoji)}</div>`}</div>
     <div class="dsheet"><div class="hd"><h3 style="font-size:22px">Rincian</h3><div class="price" style="font-size:20px;margin:4px 0 6px">${rp(p.price)}</div></div><p class="mute" style="margin:0 0 12px;font-size:14px">${esc(p.desc)}</p>
     <h3 style="font-size:18px">Catatan</h3><div class="qchips">${qn.map(x=>`<button class="qc" data-q="${x}" onclick="A.qn(this)">${x}</button>`).join('')}</div><input id="pnote" maxlength="120" placeholder="Catatan khusus (opsional)">
