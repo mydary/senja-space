@@ -20,10 +20,10 @@ async function client(user, pw) {
   const menu = (await guest('GET', '/api/menu')).j;
   ok(menu.products.length > 0, 'menu publik tampil');
   const p1 = menu.products[2], p2 = menu.products[9];
-  let r = await guest('POST', '/api/orders', { table: 999, items: [{ pid: p1.id, qty: 1 }] }); ok(r.s === 400, 'meja tidak ada ditolak');
-  r = await guest('POST', '/api/orders', { table: 5, items: [{ pid: p1.id, qty: 0 }] }); ok(r.s === 400, 'qty 0 ditolak');
+  let r = await guest('POST', '/api/orders', { table: 999, order_type: 'dine_in', items: [{ pid: p1.id, qty: 1, options: [{ name: 'Suhu', values: ['Dingin'] }] }] }); ok(r.s === 400, 'meja tidak ada ditolak');
+  r = await guest('POST', '/api/orders', { table: 5, order_type: 'dine_in', items: [{ pid: p1.id, qty: 0, options: [{ name: 'Suhu', values: ['Dingin'] }] }] }); ok(r.s === 400, 'qty 0 ditolak');
   r = await guest('POST', '/api/orders', 'x=1', true); ok(r.s === 415, 'content-type non-JSON ditolak (CSRF)');
-  r = await guest('POST', '/api/orders', { table: 5, note: 'cepat', method: 'qris', items: [{ pid: p1.id, qty: 2, note: 'less sugar', price: 1 }, { pid: p2.id, qty: 1 }] });
+  r = await guest('POST', '/api/orders', { table: 5, order_type: 'dine_in', note: 'cepat', method: 'qris', items: [{ pid: p1.id, qty: 2, note: 'less sugar', price: 1, options: [{ name: 'Suhu', values: ['Dingin'] }] }, { pid: p2.id, qty: 1, options: [{ name: 'Pedas', values: ['Tidak Pedas'] }] }] });
   ok(r.s === 201, 'pesanan dibuat'); const o = r.j.order;
   ok(o.sub === p1.price * 2 + p2.price, 'harga dihitung server (harga dari klien diabaikan)');
   ok(o.total === o.sub + o.tax + o.svc && o.status === 'confirmed' && o.pay === 'waiting', 'total, auto-konfirmasi, QRIS=menunggu verifikasi');
@@ -40,12 +40,14 @@ async function client(user, pw) {
   r = await kasir('POST', `/api/staff/orders/${o.id}/pay`, { method: 'qris' }); ok(r.s === 200 && r.j.order.pay === 'paid', 'kasir: verifikasi bayar');
   r = await kasir('POST', `/api/staff/orders/${o.id}/pay`, { method: 'qris' }); ok(r.s === 400, 'bayar dua kali ditolak');
   r = await pel('POST', `/api/staff/orders/${o.id}/status`, { status: 'completed' }); ok(r.s === 200, 'pelayan: diantar');
+  r = await guest('POST', `/api/track/${o.id}/rating`, { rating: 5 }); ok(r.s === 200 && r.j.rating === 5, 'pelanggan memberi rating setelah pesanan diterima');
+  r = await guest('POST', `/api/track/${o.id}/rating`, { rating: 4 }); ok(r.s === 400, 'rating pesanan hanya boleh sekali');
   r = await kasir('GET', '/api/admin/data'); ok(r.s === 403, 'kasir tidak bisa buka API admin');
   r = await adm('GET', '/api/admin/overview'); ok(r.s === 200 && r.j.revenueToday >= o.total, 'ringkasan admin memuat pendapatan hari ini');
   r = await adm('GET', '/api/admin/report?range=7'); ok(r.s === 200 && r.j.count >= 1 && r.j.days.length === 7, 'laporan 7 hari');
   r = await adm('GET', '/api/admin/transactions'); ok(r.j.orders.some((x) => x.id === o.id), 'transaksi tercatat');
   // pesanan kedua: batal oleh pelanggan lalu refund oleh admin
-  r = await guest('POST', '/api/orders', { table: 2, items: [{ pid: p1.id, qty: 1 }] }); const o2 = r.j.order;
+  r = await guest('POST', '/api/orders', { table: 2, order_type: 'takeaway', items: [{ pid: p1.id, qty: 1, options: [{ name: 'Suhu', values: ['Panas'] }] }] }); const o2 = r.j.order;
   r = await guest('POST', `/api/track/${o2.id}/cancel`, {}); ok(r.s === 200, 'pelanggan membatalkan pesanan miliknya');
   const IMG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
   r = await adm('POST', '/api/admin/products', { cat: 1, name: 'Menu Uji Jahat', price: 12345, desc: 'x', emoji: '☕', img: true, avail: true, image: 'data:text/html;base64,PHNjcmlwdD4=' }); ok(r.s === 400, 'admin: gambar menu non-gambar ditolak');

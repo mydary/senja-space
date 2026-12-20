@@ -142,7 +142,7 @@ const $=s=>document.querySelector(s);
 function lget(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}}
 function lset(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 
-let db={settings:{name:'Senja Space',tagline:'Cafe Pelajar',description:'',address:'',tax:0,service:0,qris_note:'',qris_image:''},cats:[],products:[],tables:[],users:[],orders:[],mine:[],ov:null,rep:null,trx:null};
+let db={settings:{name:'Senja Space',tagline:'Cafe Pelajar',description:'',address:'',tax:0,service:0,discount:0,qris_note:'',qris_image:''},cats:[],products:[],tables:[],users:[],orders:[],mine:[],ov:null,rep:null,trx:null};
 let ui={route:'menu',cat:'all',q:'',cart:[],table:lget(TB,null),me:null,tab:'overview',modal:null,ordTab:'aktif',rep:'7',seen:{},err:null,busy:false,qris:undefined,pimgU:undefined,sig:''};
 let my=lget(MY,[]);
 
@@ -167,13 +167,14 @@ async function loadTab(){
 }
 const cname=id=>(db.cats.find(c=>c.id===id)||{}).name||'-';
 const activeMy=()=>db.mine.filter(o=>!['completed','cancelled'].includes(o.status));
-function calc(items){const sub=items.reduce((s,i)=>s+i.price*i.qty,0);const tax=Math.round(sub*db.settings.tax/100),svc=Math.round(sub*db.settings.service/100);return{sub,tax,svc,total:sub+tax+svc}}
+function calc(items){const sub=items.reduce((s,i)=>s+i.price*i.qty,0);const discount=Math.round(sub*(db.settings.discount||0)/100);const taxable=sub-discount;const tax=Math.round(taxable*db.settings.tax/100),svc=Math.round(taxable*db.settings.service/100);return{sub,discount,tax,svc,total:taxable+tax+svc}}
 const pimg=(p,h)=>p&&p.image?`<img src="${esc(p.image)}" alt="" style="height:${h}px;width:${h}px;object-fit:cover;border-radius:10px">`:p&&p.img?`<img src="/img/cup.png" alt="" style="height:${h}px">`:`<span style="font-size:${Math.round(h*.7)}px">${p?esc(p.emoji):'🍽️'}</span>`;
 const IC={home:'<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',rec:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',cart:'<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M3 4h3l2.5 11h10l2-8H7"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',srch:'<circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/>'};
 const svg=k=>`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg>`;
 const badge=(cls,t)=>`<span class="badge ${cls}">${t}</span>`;
 const sb=o=>badge('s-'+o.status,ST[o.status]);
 const pb=o=>badge('p-'+o.pay,PY[o.pay]);
+const optionText=o=>Object.entries(o.options||{}).map(([k,v])=>`${k}: ${Array.isArray(v)?v.join(', '):v}`).join(' · ');
 
 /* ---------- routing ---------- */
 const ROUTES=['menu','track','login','admin','cashier','kitchen'];
@@ -264,8 +265,9 @@ function vTrack(){
   const act=mine.filter(o=>!['completed','cancelled'].includes(o.status)),his=mine.filter(o=>['completed','cancelled'].includes(o.status));
   const qr=o=>o.method==='qris'&&o.pay==='waiting'&&o.status!=='cancelled'?`<div class="demo" style="text-align:center">${db.settings.qris_image?`<img src="${esc(db.settings.qris_image)}" alt="QRIS" style="max-width:230px;width:100%;background:#fff;border-radius:12px;padding:6px"><br>`:''}<b>Bayar ${rp(o.total)} via QRIS</b><br><span class="mute">${esc(db.settings.qris_note||'Setelah membayar, tunjukkan bukti ke kasir untuk diverifikasi.')}</span></div>`:'';
   const card=o=>`<div class="card" style="margin-bottom:10px"><div class="row"><b>${esc(o.code)}</b><span class="mute">Meja ${o.table} · ${fT(o.created)}</span><div class="sp"></div>${sb(o)} ${pb(o)}</div>
-  ${stepper(o)}<div style="margin:8px 0">${o.items.map(i=>`<div class="row"><span>${i.qty}× ${esc(i.name)}</span><div class="sp"></div><span>${rp(i.price*i.qty)}</span></div>${i.note?`<div class="mute">📝 ${esc(i.note)}</div>`:''}`).join('')}</div>${qr(o)}
-  <div class="row"><b>Total ${rp(o.total)}</b><div class="sp"></div>${['pending','confirmed'].includes(o.status)&&o.pay!=='paid'?`<button class="btn sm bad" onclick="A.ask('Batalkan pesanan ${esc(o.code)}?','cancelMine','${o.id}')">Batalkan</button>`:''}${o.pay==='unpaid'&&o.status!=='cancelled'?'<span class="mute">Bayar di kasir</span>':''}</div></div>`;
+  ${stepper(o)}<div class="mute">${o.orderType==='takeaway'?'Take Away':'Dine In'} · ${o.discountPercent?`Diskon ${o.discountPercent}% (${rp(o.discount)})`:''}</div><div style="margin:8px 0">${o.items.map(i=>`<div class="row"><span>${i.qty}× ${esc(i.name)}</span><div class="sp"></div><span>${rp(i.price*i.qty)}</span></div>${optionText(i)?`<div class="mute">${esc(optionText(i))}</div>`:''}${i.note?`<div class="mute">📝 ${esc(i.note)}</div>`:''}`).join('')}</div>${qr(o)}
+  <div class="row"><b>Total ${rp(o.total)}</b><div class="sp"></div>${['pending','confirmed'].includes(o.status)&&o.pay!=='paid'?`<button class="btn sm bad" onclick="A.ask('Batalkan pesanan ${esc(o.code)}?','cancelMine','${o.id}')">Batalkan</button>`:''}${o.pay==='unpaid'&&o.status!=='cancelled'?'<span class="mute">Bayar di kasir</span>':''}</div>
+  ${o.status==='completed'&&!o.rating?`<div class="row" style="margin-top:8px"><span>Rating:</span>${[1,2,3,4,5].map(n=>`<button class="circ" onclick="A.rate('${o.id}',${n})">${n} ★</button>`).join('')}</div>`:''}${o.rating?`<div class="mute" style="margin-top:8px">Rating Anda: ${'★'.repeat(o.rating)}${'☆'.repeat(5-o.rating)}</div>`:''}</div>`;
   return `<div class="cw"><h1 class="big" style="margin-bottom:14px">Pesanan Saya</h1>
   ${!mine.length?'<div class="card empty">Belum ada pesanan di perangkat ini.<br><br><button class="btn pri" onclick="go(\'menu\')">Lihat Menu</button></div>':''}
   ${act.length?`<h3 style="margin:8px 0">Sedang berjalan</h3>${act.map(card).join('')}`:''}
@@ -279,7 +281,7 @@ function vLogin(){return `<div class="wrap" style="max-width:420px"><div class="
 <p class="mute" style="margin-bottom:0">Lupa password? Hubungi admin restoran.</p></div></div>`}
 
 /* ---------- order card ---------- */
-function items(o,notes){return o.items.map(i=>`<div>${i.qty}× ${esc(i.name)}${notes&&i.note?`<div class="mute">📝 ${esc(i.note)}</div>`:''}</div>`).join('')+(notes&&o.note?`<div class="mute">🗒 Catatan: ${esc(o.note)}</div>`:'')}
+function items(o,notes){return o.items.map(i=>`<div>${i.qty}× ${esc(i.name)}${optionText(i)?`<div class="mute">${esc(optionText(i))}</div>`:''}${notes&&i.note?`<div class="mute">📝 ${esc(i.note)}</div>`:''}</div>`).join('')+(notes&&o.note?`<div class="mute">🗒 Catatan: ${esc(o.note)}</div>`:'')}
 
 /* ---------- dapur / pelayan ---------- */
 function vKitchen(){
@@ -337,7 +339,7 @@ function aReport(){
   <div class="g2"><div class="card"><h3>Pendapatan 7 hari terakhir</h3><div class="bars">${r.days.map(d=>`<div title="${rp(d[1])}"><span>${d[1]?Math.round(d[1]/1000)+'k':''}</span><b style="height:${d[1]/mx*100}%"></b><span>${esc(d[0])}</span></div>`).join('')}</div></div>
   <div class="card"><h3 style="margin-bottom:6px">Menu terlaris</h3>${r.top.map((t,i)=>`<div class="row"><span>${i+1}. ${esc(t[0])}</span><div class="sp"></div><b>${t[1]}</b></div>`).join('')||'<div class="empty">—</div>'}<h3 style="margin:14px 0 6px">Metode pembayaran</h3>${Object.entries(r.methods).map(([m,v])=>`<div class="row"><span>${METH[m]||m}</span><div class="sp"></div><b>${rp(v)}</b></div>`).join('')||'<div class="empty">—</div>'}</div></div>`;
 }
-function aSet(){const s=db.settings;const img=ui.qris!==undefined?ui.qris:s.qris_image;return `<h2 style="margin-bottom:10px">Pengaturan Sistem</h2><div class="card" style="max-width:560px"><form onsubmit="A.saveSet(event)"><label>Nama restoran</label><input name="name" value="${esc(s.name)}" required maxlength="60"><label>Tag / slogan</label><input name="tagline" value="${esc(s.tagline)}" maxlength="60"><label>Deskripsi singkat (tampil di beranda pelanggan)</label><textarea name="description" rows="3" maxlength="300">${esc(s.description)}</textarea><label>Alamat</label><input name="address" value="${esc(s.address)}" maxlength="160"><div class="row"><div style="flex:1"><label>Pajak (%)</label><input name="tax" type="number" min="0" max="100" value="${s.tax}"></div><div style="flex:1"><label>Layanan (%)</label><input name="service" type="number" min="0" max="100" value="${s.service}"></div></div>
+function aSet(){const s=db.settings;const img=ui.qris!==undefined?ui.qris:s.qris_image;return `<h2 style="margin-bottom:10px">Pengaturan Sistem</h2><div class="card" style="max-width:560px"><form onsubmit="A.saveSet(event)"><label>Nama restoran</label><input name="name" value="${esc(s.name)}" required maxlength="60"><label>Tag / slogan</label><input name="tagline" value="${esc(s.tagline)}" maxlength="60"><label>Deskripsi singkat (tampil di beranda pelanggan)</label><textarea name="description" rows="3" maxlength="300">${esc(s.description)}</textarea><label>Alamat</label><input name="address" value="${esc(s.address)}" maxlength="160"><div class="row"><div style="flex:1"><label>Pajak (%)</label><input name="tax" type="number" min="0" max="100" value="${s.tax}"></div><div style="flex:1"><label>Layanan (%)</label><input name="service" type="number" min="0" max="100" value="${s.service}"></div><div style="flex:1"><label>Diskon global (%)</label><input name="discount" type="number" min="0" max="100" value="${s.discount||0}"></div></div>
 <label><input type="checkbox" name="auto" style="width:auto" ${s.auto!==false&&(s.auto===undefined||s.auto)?'checked':''}> Konfirmasi pesanan otomatis (langsung ke dapur)</label>
 <label>Gambar QRIS restoran (tampil ke pelanggan yang memilih QRIS)</label><input type="file" accept="image/png,image/jpeg,image/webp" onchange="A.qrisFile(this)"><img id="qpv" src="${esc(img)}" alt="QRIS" style="display:${img?'block':'none'};max-width:200px;margin-top:8px;border-radius:12px;border:1.5px solid var(--ink)">${img?'<button type="button" class="btn sm bad" style="margin-top:6px" onclick="A.clearQris()">Hapus gambar QRIS</button>':''}
 <label>Petunjuk pembayaran QRIS</label><textarea name="qris_note" rows="2" maxlength="300" placeholder="mis. Scan QRIS, bayar sesuai total, lalu tunjukkan bukti ke kasir.">${esc(s.qris_note)}</textarea>
@@ -348,21 +350,18 @@ function modalHTML(){
   const m=ui.modal;if(!m)return '';
   let h='',cls='';
   if(m.t==='product'){const p=db.products.find(x=>x.id===m.d);if(!p)return '';cls='det';
-    const cn=cname(p.cat).toLowerCase();
-    const qn=/kopi|minum|jus|teh|cokelat|drink|coffee/.test(cn)?['Less sugar','Tanpa es','Extra es']
-      :/dessert|kue|cake/.test(cn)?['Kurang manis','Dibungkus','Tanpa topping']
-      :/makanan|berat|nasi|mie|main/.test(cn)?['Pedas','Tidak pedas','Dibungkus']
-      :['Dibungkus','Dipisah'];
     h=`<div class="dtop"><button class="circ" onclick="A.close()">← Kembali</button><h2 style="margin-top:16px">${esc(p.name)}</h2><div class="sub">${esc(cname(p.cat))}</div>${p.image?`<img class="dimg" src="${esc(p.image)}" alt="" style="width:170px;height:190px;object-fit:cover;border-radius:22px;border:2px solid var(--ink)">`:p.img?'<img class="dimg" src="/img/cup.png" alt="">':`<div class="dbig">${esc(p.emoji)}</div>`}</div>
     <div class="dsheet"><div class="hd"><h3 style="font-size:22px">Rincian</h3><div class="price" style="font-size:20px;margin:4px 0 6px">${rp(p.price)}</div></div><p class="mute" style="margin:0 0 12px;font-size:14px">${esc(p.desc)}</p>
-    <h3 style="font-size:18px">Catatan</h3><div class="qchips">${qn.map(x=>`<button class="qc" data-q="${x}" onclick="A.qn(this)">${x}</button>`).join('')}</div><input id="pnote" maxlength="120" placeholder="Catatan khusus (opsional)">
+    ${(p.options||[]).map(g=>`<h3 style="font-size:18px">${esc(g.name)} <span class="mute">(${g.type==='multi'?'boleh pilih bersamaan':'pilih satu'})</span></h3><div class="qchips">${g.choices.map(x=>`<button class="qc" data-group="${esc(g.name)}" data-choice="${esc(x)}" data-type="${g.type}" onclick="A.toggleOption(this)">${esc(x)}</button>`).join('')}</div>`).join('')}
+    <h3 style="font-size:18px">Catatan</h3><input id="pnote" maxlength="120" placeholder="Catatan khusus (opsional)">
     <div class="dbar"><div class="qty"><button onclick="A.pq(-1)">−</button><b id="pqv">1</b><button onclick="A.pq(1)">+</button></div><button class="pill" ${p.avail?'':'disabled'} onclick="A.addCart(${p.id})">${p.avail?'Tambah ke keranjang':'Sedang habis'}</button></div></div>`}
   if(m.t==='cart'){const c=calc(ui.cart);cls='cartm';const n=ui.cart.reduce((s,i)=>s+i.qty,0);
     h=`<div class="row"><div><h2 style="font-size:26px">Keranjang</h2><div class="mute">Total ${n} item${ui.table?' · Meja '+ui.table:''}</div></div><div class="sp"></div><button class="circ" onclick="A.close()">✕</button></div>
-    ${ui.cart.length?ui.cart.map((i,k)=>`<div class="crow"><div class="th">${pimg(db.products.find(p=>p.id===i.pid),50)}</div><div style="flex:1;min-width:0"><b>${esc(i.name)}</b>${i.note?`<div class="mute">📝 ${esc(i.note)}</div>`:''}<div class="price">${rp(i.price*i.qty)}</div></div><div class="qty"><button onclick="A.cq(${k},-1)">−</button><b>${i.qty}</b><button onclick="A.cq(${k},1)">+</button></div></div>`).join('')+`
+    ${ui.cart.length?ui.cart.map((i,k)=>`<div class="crow"><div class="th">${pimg(db.products.find(p=>p.id===i.pid),50)}</div><div style="flex:1;min-width:0"><b>${esc(i.name)}</b>${optionText(i)?`<div class="mute">${esc(optionText(i))}</div>`:''}${i.note?`<div class="mute">📝 ${esc(i.note)}</div>`:''}<div class="price">${rp(i.price*i.qty)}</div></div><div class="qty"><button onclick="A.cq(${k},-1)">−</button><b>${i.qty}</b><button onclick="A.cq(${k},1)">+</button></div></div>`).join('')+`
+    <label>Jenis pesanan <span class="mute">(wajib)</span></label><select id="otype"><option value="">Pilih Dine In / Take Away</option><option value="dine_in">Dine In</option><option value="takeaway">Take Away</option></select>
     <label>Catatan untuk pesanan</label><input id="onote" maxlength="200" placeholder="opsional">
     <label>Metode pembayaran</label><select id="pm"><option value="cash">Tunai — bayar di kasir</option><option value="qris">QRIS — verifikasi di kasir</option><option value="card">Kartu/Debit — di kasir</option></select>
-    <div class="sum" style="margin-top:12px;font-size:14px"><div><span>Subtotal</span><span>${rp(c.sub)}</span></div><div><span>Pajak ${db.settings.tax}%</span><span>${rp(c.tax)}</span></div><div><span>Layanan ${db.settings.service}%</span><span>${rp(c.svc)}</span></div></div>
+    <div class="sum" style="margin-top:12px;font-size:14px"><div><span>Subtotal</span><span>${rp(c.sub)}</span></div>${c.discount?`<div><span>Diskon ${db.settings.discount||0}%</span><span>-${rp(c.discount)}</span></div>`:''}<div><span>Pajak ${db.settings.tax}%</span><span>${rp(c.tax)}</span></div><div><span>Layanan ${db.settings.service}%</span><span>${rp(c.svc)}</span></div></div>
     <div class="totbar"><span>Total</span><b>${rp(c.total)}</b><div class="sp"></div><button class="btn" id="pbtn" onclick="A.place()">Pesan</button></div>`:'<div class="empty">Keranjang masih kosong.</div>'}`}
   if(m.t==='confirm')h=`<h3>Konfirmasi</h3><p>${esc(m.msg)}</p><div class="row"><div class="sp"></div><button class="btn" onclick="A.close()">Batal</button><button class="btn pri" onclick="A.doConfirm()">Ya, lanjut</button></div>`;
   if(m.t==='pay'){const o=db.orders.find(x=>x.id===m.d);if(!o)return '';
@@ -372,9 +371,10 @@ function modalHTML(){
     <div class="row" style="margin-top:14px"><div class="sp"></div><button class="btn" onclick="A.close()">Batal</button><button class="btn pri" onclick="A.pay('${o.id}')">Tandai Lunas</button></div>`}
   if(m.t==='receipt'){const o=db.orders.find(x=>x.id===m.d);if(!o)return '';
     h=`<h3 class="noprint">Struk</h3><div class="recv printable" id="rtxt">${esc(receipt(o))}</div><div class="row noprint" style="margin-top:12px"><div class="sp"></div><button class="btn" onclick="A.close()">Tutup</button><button class="btn" onclick="A.copyReceipt('${o.id}')">Salin</button><button class="btn pri" onclick="window.print()">🖨 Cetak</button></div>`}
-  if(m.t==='fproduct'){const p=m.d?db.products.find(x=>x.id===m.d):{name:'',cat:db.cats[0]&&db.cats[0].id,price:'',emoji:'🍽️',desc:'',avail:true,img:false,image:'',rec:false};
+  if(m.t==='fproduct'){const p=m.d?db.products.find(x=>x.id===m.d):{name:'',cat:db.cats[0]&&db.cats[0].id,price:'',emoji:'🍽️',desc:'',avail:true,img:false,image:'',rec:false,options:[]};
     h=`<h3>${m.d?'Ubah':'Tambah'} Menu</h3><form onsubmit="A.saveProduct(event,${m.d||0})"><label>Nama</label><input name="name" value="${esc(p.name)}" required maxlength="60"><div class="row"><div style="flex:1"><label>Kategori</label><select name="cat">${db.cats.map(c=>`<option value="${c.id}" ${c.id===p.cat?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div><div style="flex:1"><label>Harga (Rp)</label><input name="price" type="number" min="0" value="${p.price}" required></div><div style="width:80px"><label>Ikon</label><input name="emoji" value="${esc(p.emoji)}" maxlength="8"></div></div><label>Deskripsi</label><textarea name="desc" rows="2" maxlength="200">${esc(p.desc)}</textarea>
     <label>Foto menu (opsional — PNG/JPEG/WebP, otomatis dikecilkan, maks ±300 KB)</label><input type="file" id="pfile" accept="image/png,image/jpeg,image/webp" onchange="A.prodFile(this)"><img id="ppv" src="${esc(p.image||'')}" alt="Foto menu" style="display:${p.image?'block':'none'};max-width:220px;width:100%;height:140px;object-fit:cover;margin-top:8px;border-radius:12px;border:1.5px solid var(--ink)"><button type="button" class="btn sm bad" id="pclr" style="display:${p.image?'inline-block':'none'};margin-top:6px" onclick="A.clearProdImg()">Hapus foto</button>
+    <label>Opsi pilihan pelanggan</label><textarea name="options" rows="5" maxlength="4000" placeholder='[{"name":"Suhu","type":"single","choices":["Panas","Dingin"]}]'>${esc(JSON.stringify(p.options||[]))}</textarea><div class="mute">Gunakan <b>single</b> jika pelanggan hanya boleh memilih satu, atau <b>multi</b> jika boleh memilih bersamaan.</div>
     <label><input type="checkbox" name="avail" style="width:auto" ${p.avail?'checked':''}> Tersedia</label><label><input type="checkbox" name="img" style="width:auto" ${p.img?'checked':''}> Pakai gambar cangkir kopi (hanya jika foto menu kosong)</label><label><input type="checkbox" name="rec" style="width:auto" ${p.rec?'checked':''}> Tampil di Rekomendasi (baris tile di beranda)</label>
     <div class="row" style="margin-top:12px"><div class="sp"></div><button type="button" class="btn" onclick="A.close()">Batal</button><button class="btn pri">Simpan</button></div></form>`}
   if(m.t==='fcat'){const c=m.d?db.cats.find(x=>x.id===m.d):{name:''};h=`<h3>${m.d?'Ubah':'Tambah'} Kategori</h3><form onsubmit="A.saveCat(event,${m.d||0})"><label>Nama kategori</label><input name="name" value="${esc(c.name)}" required maxlength="40"><div class="row" style="margin-top:12px"><div class="sp"></div><button type="button" class="btn" onclick="A.close()">Batal</button><button class="btn pri">Simpan</button></div></form>`}
@@ -388,7 +388,9 @@ function receipt(o){
   const s=db.settings;
   const L=[s.name,s.address,'--------------------------------',`${o.code}   Meja ${o.table}`,new Date(o.paidAt||o.created).toLocaleString('id-ID'),'--------------------------------'];
   o.items.forEach(i=>L.push(`${i.qty}x ${i.name}`.slice(0,19).padEnd(20)+rp(i.price*i.qty).padStart(12)));
-  L.push('--------------------------------','Subtotal'.padEnd(20)+rp(o.sub).padStart(12),`Pajak ${s.tax}%`.padEnd(20)+rp(o.tax).padStart(12),'Layanan'.padEnd(20)+rp(o.svc).padStart(12),'TOTAL'.padEnd(20)+rp(o.total).padStart(12),'Bayar: '+(METH[o.method]||'-'),'','Terima kasih! '+(s.tagline||''));
+  L.push('--------------------------------','Subtotal'.padEnd(20)+rp(o.sub).padStart(12));
+  if(o.discount) L.push(`Diskon ${o.discountPercent}%`.padEnd(20)+('-'+rp(o.discount)).padStart(12));
+  L.push(`Pajak ${s.tax}%`.padEnd(20)+rp(o.tax).padStart(12),'Layanan'.padEnd(20)+rp(o.svc).padStart(12),'TOTAL'.padEnd(20)+rp(o.total).padStart(12),`Jenis: ${o.orderType==='takeaway'?'Take Away':'Dine In'}`,'Bayar: '+(METH[o.method]||'-'),'','Terima kasih! '+(s.tagline||''));
   return L.join('\n');
 }
 
@@ -399,24 +401,28 @@ const A=window.A={
   doConfirm(){const m=ui.modal;ui.modal=null;render();A[m.fn](m.arg)},
   setCat(c){ui.cat=c;render()},
   search(v){ui.q=v;const el=$('#menuList');if(el)el.innerHTML=menuList()},
-  openProduct(id){ui.modal={t:'product',d:id,qty:1};render()},
+  openProduct(id){ui.modal={t:'product',d:id,qty:1,opts:{}};render()},
+  toggleOption(el){const m=ui.modal,g=el.dataset.group,c=el.dataset.choice,type=el.dataset.type;if(type==='single'){m.opts[g]=[c];el.parentElement.querySelectorAll('.qc').forEach(x=>x.classList.remove('on'));el.classList.add('on')}else{const a=m.opts[g]||[];const k=a.indexOf(c);if(k>=0)a.splice(k,1);else a.push(c);m.opts[g]=a;el.classList.toggle('on')}},
   qn(el){const inp=$('#pnote');const t=el.dataset.q;let a=inp.value.split(',').map(x=>x.trim()).filter(Boolean);const k=a.indexOf(t);if(k>=0){a.splice(k,1);el.classList.remove('on')}else{a.push(t);el.classList.add('on')}inp.value=a.join(', ')},
   pq(d){const m=ui.modal;m.qty=Math.max(1,Math.min(20,m.qty+d));$('#pqv').textContent=m.qty},
-  addCart(id){const p=db.products.find(x=>x.id===id);if(!p||!p.avail)return;const note=($('#pnote').value||'').trim();const q=ui.modal.qty;
-    const ex=ui.cart.find(i=>i.pid===id&&i.note===note);if(ex)ex.qty=Math.min(20,ex.qty+q);else ui.cart.push({pid:id,name:p.name,price:p.price,qty:q,note});ui.modal=null;render();toast(p.name+' ditambahkan')},
+  addCart(id){const p=db.products.find(x=>x.id===id);if(!p||!p.avail)return;for(const g of p.options||[]){const v=ui.modal.opts[g.name]||[];if(g.type==='single'&&v.length!==1){toast('Pilih satu opsi '+g.name);return}if(g.type==='multi'&&!v.length){toast('Pilih minimal satu opsi '+g.name);return}}
+    const note=($('#pnote').value||'').trim();const q=ui.modal.qty;const options=Object.entries(ui.modal.opts).map(([name,values])=>({name,values}));
+    const ex=ui.cart.find(i=>i.pid===id&&i.note===note&&JSON.stringify(i.options||[])===JSON.stringify(options));if(ex)ex.qty=Math.min(20,ex.qty+q);else ui.cart.push({pid:id,name:p.name,price:p.price,qty:q,note,options});ui.modal=null;render();toast(p.name+' ditambahkan')},
   openCart(){ui.modal={t:'cart'};render()},
   cq(k,d){ui.cart[k].qty+=d;if(ui.cart[k].qty<=0)ui.cart.splice(k,1);if(ui.cart[k]&&ui.cart[k].qty>20)ui.cart[k].qty=20;render()},
   async place(){
     if(ui.busy)return;
     if(!ui.table){ui.modal=null;render();toast('Pindai QR Code di meja Anda terlebih dulu');return}
     if(!ui.cart.length)return;
+    const orderType=$('#otype')&&$('#otype').value;if(!orderType){toast('Pilih Dine In atau Take Away');return}
     ui.busy=true;const b=$('#pbtn');if(b){b.disabled=true;b.textContent='Memproses…'}
     try{
-      const r=await api('POST','/api/orders',{table:ui.table,items:ui.cart.map(i=>({pid:i.pid,qty:i.qty,note:i.note})),note:($('#onote')||{}).value||'',method:$('#pm').value});
+      const r=await api('POST','/api/orders',{table:ui.table,order_type:orderType,items:ui.cart.map(i=>({pid:i.pid,qty:i.qty,note:i.note,options:i.options||[]})),note:($('#onote')||{}).value||'',method:$('#pm').value});
       my.push(r.order.id);lset(MY,my);db.mine.unshift(r.order);ui.cart=[];ui.modal=null;ui.busy=false;go('track');toast('Pesanan '+r.order.code+' berhasil dibuat');
     }catch(e){ui.busy=false;const b2=$('#pbtn');if(b2){b2.disabled=false;b2.textContent='Pesan'}toast(e.message)}
   },
   async cancelMine(id){await api('POST','/api/track/'+id+'/cancel');await loadMine();render();toast('Pesanan dibatalkan')},
+  async rate(id,rating){await api('POST','/api/track/'+id+'/rating',{rating});await loadMine();render();toast('Terima kasih atas rating Anda')},
   async status(id,s){await api('POST','/api/staff/orders/'+id+'/status',{status:s});await loadStaff();if(ui.route==='admin')await loadTab();render()},
   async cancelOrder(id){await A.status(id,'cancelled')},
   openPay(id){ui.modal={t:'pay',d:id};render();A.payChange()},
@@ -436,7 +442,8 @@ const A=window.A={
   async reloadTab(){await loadTab();render()},
   async toggleAvail(id,v){await api('PATCH','/api/admin/products/'+id+'/available',{avail:v});await loadMenu();render()},
   formProduct(id){ui.pimgU=undefined;ui.modal={t:'fproduct',d:id||0};render()},
-  async saveProduct(e,id){e.preventDefault();const f=new FormData(e.target);const cur=id?db.products.find(x=>x.id===id):null;const d={name:f.get('name'),cat:+f.get('cat'),price:+f.get('price'),emoji:f.get('emoji'),desc:f.get('desc'),avail:!!f.get('avail'),img:!!f.get('img'),rec:!!f.get('rec'),image:ui.pimgU!==undefined?ui.pimgU:((cur&&cur.image)||'')};
+  async saveProduct(e,id){e.preventDefault();const f=new FormData(e.target);const cur=id?db.products.find(x=>x.id===id):null;let options=[];try{options=JSON.parse(f.get('options')||'[]');if(!Array.isArray(options))throw 0}catch(e){toast('Format opsi menu tidak valid');return}
+    const d={name:f.get('name'),cat:+f.get('cat'),price:+f.get('price'),emoji:f.get('emoji'),desc:f.get('desc'),avail:!!f.get('avail'),img:!!f.get('img'),rec:!!f.get('rec'),image:ui.pimgU!==undefined?ui.pimgU:((cur&&cur.image)||''),options};
     await api(id?'PUT':'POST','/api/admin/products'+(id?'/'+id:''),d);await loadMenu();ui.pimgU=undefined;ui.modal=null;render()},
   async delProduct(id){await api('DELETE','/api/admin/products/'+id);await loadMenu();render()},
   formCat(id){ui.modal={t:'fcat',d:id||0};render()},
@@ -456,7 +463,7 @@ const A=window.A={
   prodFile(inp){const f=inp.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{const im=new Image();im.onload=()=>{const s=Math.min(1,640/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.width*s));c.height=Math.max(1,Math.round(im.height*s));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);let d=c.toDataURL('image/jpeg',.82);if(d.length>400000)d=c.toDataURL('image/jpeg',.6);if(d.length>450000){toast('Gambar terlalu besar setelah dikecilkan');return}ui.pimgU=d;const pv=$('#ppv');pv.src=d;pv.style.display='block';$('#pclr').style.display='inline-block'};im.onerror=()=>toast('File gambar tidak valid');im.src=rd.result};rd.readAsDataURL(f)},
   clearProdImg(){ui.pimgU='';const pv=$('#ppv');if(pv){pv.src='';pv.style.display='none'}const b=$('#pclr');if(b)b.style.display='none';const inp=$('#pfile');if(inp)inp.value='';toast('Foto menu akan dihapus saat disimpan')},
   async saveSet(e){e.preventDefault();const f=new FormData(e.target);
-    await api('PUT','/api/admin/settings',{name:f.get('name'),tagline:f.get('tagline'),description:f.get('description'),address:f.get('address'),tax:+f.get('tax')||0,service:+f.get('service')||0,auto:!!f.get('auto'),qris_note:f.get('qris_note'),qris_image:ui.qris!==undefined?ui.qris:db.settings.qris_image});
+    await api('PUT','/api/admin/settings',{name:f.get('name'),tagline:f.get('tagline'),description:f.get('description'),address:f.get('address'),tax:+f.get('tax')||0,service:+f.get('service')||0,discount:+f.get('discount')||0,auto:!!f.get('auto'),qris_note:f.get('qris_note'),qris_image:ui.qris!==undefined?ui.qris:db.settings.qris_image});
     ui.qris=undefined;await loadMenu();render();toast('Pengaturan disimpan')}
 };
 // Bungkus semua aksi async agar error server tampil sebagai notifikasi
