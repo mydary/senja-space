@@ -76,6 +76,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 .ctabs span.on{color:var(--od);border-color:var(--orange);font-weight:600}
 .tiles{display:flex;gap:12px;overflow-x:auto;margin:14px -20px 0;padding:4px 20px 12px;scroll-snap-type:x mandatory;scroll-padding-left:20px}
 .tile{flex:0 0 112px;min-width:0;height:142px;background:var(--orange);border-radius:22px;padding:10px 8px;display:flex;flex-direction:column;align-items:center;text-align:center;cursor:pointer;scroll-snap-align:start;font-weight:600;font-size:13px}
+.tile small{font-size:10px;font-weight:500;opacity:.8}
 .tile .im{flex:1;display:grid;place-items:center;min-height:0}.tile img{height:88px;width:auto;max-width:100%;object-fit:contain}
 .sec{font-size:21px;font-weight:700;margin:18px 0 6px}
 .item{display:flex;gap:14px;align-items:center;padding:9px 0;cursor:pointer}
@@ -181,6 +182,7 @@ const optionText=o=>{
   return entries.map(([k,v])=>`${k}: ${Array.isArray(v)?v.join(', '):v&&typeof v==='object'?Object.values(v).join(', '):v}`).join(' · ');
 };
 const stockLabel=stock=>stock<=0?badge('p-unpaid','Habis'):stock<=3?badge('p-waiting','Menipis'):badge('p-paid','Tersedia');
+const customerStockInfo=p=>`<div class="row" style="gap:6px;margin-top:4px;font-size:12px"><span>${p.stock} stok</span>${stockLabel(p.stock)}${p.stock>0&&!p.avail?badge('p-refunded','Menu nonaktif'):''}</div>`;
 
 /* ---------- routing ---------- */
 const ROUTES=['menu','track','login','admin','cashier','kitchen'];
@@ -257,9 +259,9 @@ function menuList(){
   const L=db.products.filter(p=>(ui.cat==='all'||p.cat===ui.cat)&&(!q||(p.name+p.desc).toLowerCase().includes(q)));
   if(!L.length)return '<div class="empty">Menu tidak ditemukan.</div>';
   const R=q?[]:L.filter(p=>p.rec&&p.avail);
-  return (R.length?`<div class="tiles">${R.map(p=>`<div class="tile" onclick="A.openProduct(${p.id})"><div class="im">${pimg(p,88)}</div><span>${esc(p.name)}</span></div>`).join('')}</div>`:'')+
+  return (R.length?`<div class="tiles">${R.map(p=>`<div class="tile" onclick="A.openProduct(${p.id})"><div class="im">${pimg(p,88)}</div><span>${esc(p.name)}</span><small>${p.stock} stok · ${p.stock<=0?'Habis':p.stock<=3?'Menipis':'Tersedia'}</small></div>`).join('')}</div>`:'')+
   `<div class="sec">${q?'Hasil pencarian':ui.cat==='all'?'Semua menu':esc(cname(ui.cat))}</div>`+
-  L.map(p=>`<div class="item ${p.avail?'':'off'}" onclick="A.openProduct(${p.id})"><div class="th">${pimg(p,50)}</div><div style="flex:1;min-width:0"><div class="nm">${esc(p.name)}</div><div class="ds">${esc(p.desc)}</div>${p.stock<=3?stockLabel(p.stock):''}</div><div style="text-align:right"><div class="pr">${rp(p.price)}</div>${p.avail?'<div class="add">+</div>':'<span class="badge s-cancelled">Habis</span>'}</div></div>`).join('');
+  L.map(p=>`<div class="item ${p.avail?'':'off'}" onclick="A.openProduct(${p.id})"><div class="th">${pimg(p,50)}</div><div style="flex:1;min-width:0"><div class="nm">${esc(p.name)}</div><div class="ds">${esc(p.desc)}</div>${customerStockInfo(p)}</div><div style="text-align:right"><div class="pr">${rp(p.price)}</div>${p.stock<=0?'<span class="badge s-cancelled">Habis</span>':p.avail?'<div class="add">+</div>':'<span class="badge p-refunded">Tidak tersedia</span>'}</div></div>`).join('');
 }
 function stepper(o){
   if(o.status==='cancelled')return '';
@@ -357,10 +359,10 @@ function modalHTML(){
   let h='',cls='';
   if(m.t==='product'){const p=db.products.find(x=>x.id===m.d);if(!p)return '';cls='det';
     h=`<div class="dtop"><button class="circ" onclick="A.close()">← Kembali</button><h2 style="margin-top:16px">${esc(p.name)}</h2><div class="sub">${esc(cname(p.cat))}</div>${p.image?`<img class="dimg" src="${esc(p.image)}" alt="" style="width:170px;height:190px;object-fit:cover;border-radius:22px;border:2px solid var(--ink)">`:p.img?'<img class="dimg" src="/img/cup.png" alt="">':`<div class="dbig">${esc(p.emoji)}</div>`}</div>
-    <div class="dsheet"><div class="hd"><h3 style="font-size:22px">Rincian</h3><div class="price" style="font-size:20px;margin:4px 0 6px">${rp(p.price)}</div></div><p class="mute" style="margin:0 0 12px;font-size:14px">${esc(p.desc)}</p>
+    <div class="dsheet"><div class="hd"><h3 style="font-size:22px">Rincian</h3><div class="price" style="font-size:20px;margin:4px 0 6px">${rp(p.price)}</div><div class="mute">${p.stock} stok · ${p.stock<=0?'Habis':p.stock<=3?'Menipis':'Tersedia'}${p.stock>0&&!p.avail?' · Menu nonaktif':''}</div></div><p class="mute" style="margin:0 0 12px;font-size:14px">${esc(p.desc)}</p>
     ${(p.options||[]).map(g=>`<h3 style="font-size:18px">${esc(g.name)} <span class="mute">(${g.type==='multi'?'boleh pilih bersamaan':'pilih satu'})</span></h3><div class="qchips">${g.choices.map(x=>`<button class="qc" data-group="${esc(g.name)}" data-choice="${esc(x)}" data-type="${g.type}" onclick="A.toggleOption(this)">${esc(x)}</button>`).join('')}</div>`).join('')}
     <h3 style="font-size:18px">Catatan</h3><input id="pnote" maxlength="120" placeholder="Catatan khusus (opsional)">
-    <div class="dbar"><div class="qty"><button onclick="A.pq(-1)">−</button><b id="pqv">1</b><button onclick="A.pq(1)">+</button></div><button class="pill" ${p.avail?'':'disabled'} onclick="A.addCart(${p.id})">${p.avail?'Tambah ke keranjang':'Sedang habis'}</button></div></div>`}
+    <div class="dbar"><div class="qty"><button onclick="A.pq(-1)">−</button><b id="pqv">1</b><button onclick="A.pq(1)">+</button></div><button class="pill" ${p.avail?'':'disabled'} onclick="A.addCart(${p.id})">${p.stock<=0?'Habis':p.avail?'Tambah ke keranjang':'Tidak tersedia'}</button></div></div>`}
   if(m.t==='cart'){const c=calc(ui.cart);cls='cartm';const n=ui.cart.reduce((s,i)=>s+i.qty,0);
     h=`<div class="row"><div><h2 style="font-size:26px">Keranjang</h2><div class="mute">Total ${n} item${ui.table?' · Meja '+ui.table:''}</div></div><div class="sp"></div><button class="circ" onclick="A.close()">✕</button></div>
     ${ui.cart.length?ui.cart.map((i,k)=>`<div class="crow"><div class="th">${pimg(db.products.find(p=>p.id===i.pid),50)}</div><div style="flex:1;min-width:0"><b>${esc(i.name)}</b>${optionText(i)?`<div class="mute">${esc(optionText(i))}</div>`:''}${i.note?`<div class="mute">📝 ${esc(i.note)}</div>`:''}<div class="price">${rp(i.price*i.qty)}</div></div><div class="qty"><button onclick="A.cq(${k},-1)">−</button><b>${i.qty}</b><button onclick="A.cq(${k},1)">+</button></div></div>`).join('')+`
