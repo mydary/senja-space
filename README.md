@@ -70,7 +70,7 @@ Alternatif tanpa GitHub: `npm i -g vercel`, jalankan `vercel` lalu `vercel --pro
 2. Masuk di `https://domain-anda.vercel.app/#login` dengan akun admin, lalu **segera ganti semua password**:
    tombol *Ganti password* (akun sendiri) dan *Pengguna → Reset password* (akun lain).
 3. Di **Pengaturan**: isi alamat, pajak, layanan, unggah gambar QRIS restoran.
-4. Di **Menu**: sesuaikan menu contoh dengan menu asli (harga, opsi pilihan, stok, ketersediaan, rekomendasi). Menu yang sudah ada saat pembaruan stok ini mendapat stok awal 100; sistem mengurangi stok otomatis saat pesanan dibuat.
+4. Di **Menu**: sesuaikan menu contoh dengan menu asli (harga, opsi pilihan, stok, ketersediaan, rekomendasi). Menu yang sudah ada saat pembaruan stok ini mendapat stok awal 100; sistem mengurangi stok saat pesanan dibuat dan mengembalikannya otomatis saat dibatalkan. Jumlah di keranjang dibatasi stok tersedia, lalu tetap divalidasi ulang saat pesanan dikirim.
 5. Di **Meja & QR**: sesuaikan jumlah meja → **Cetak semua QR** → tempel di masing-masing meja.
 
 > Penting: buka halaman admin lewat **domain final** sebelum mencetak QR, karena isi QR mengikuti alamat yang sedang dibuka.

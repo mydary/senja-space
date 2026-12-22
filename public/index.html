@@ -183,6 +183,7 @@ const optionText=o=>{
 };
 const stockLabel=stock=>stock<=0?badge('p-unpaid','Habis'):stock<=3?badge('p-waiting','Menipis'):badge('p-paid','Tersedia');
 const customerStockInfo=p=>`<div class="row" style="gap:6px;margin-top:4px;font-size:12px"><span>${p.stock} stok</span>${stockLabel(p.stock)}${p.stock>0&&!p.avail?badge('p-refunded','Menu nonaktif'):''}</div>`;
+const cartProductQty=pid=>ui.cart.reduce((qty,item)=>qty+(item.pid===pid?item.qty:0),0);
 
 /* ---------- routing ---------- */
 const ROUTES=['menu','track','login','admin','cashier','kitchen'];
@@ -414,11 +415,12 @@ const A=window.A={
   toggleOption(el){const m=ui.modal,g=el.dataset.group,c=el.dataset.choice,type=el.dataset.type;if(type==='single'){m.opts[g]=[c];el.parentElement.querySelectorAll('.qc').forEach(x=>x.classList.remove('on'));el.classList.add('on')}else{const a=m.opts[g]||[];const k=a.indexOf(c);if(k>=0)a.splice(k,1);else a.push(c);m.opts[g]=a;el.classList.toggle('on')}},
   qn(el){const inp=$('#pnote');const t=el.dataset.q;let a=inp.value.split(',').map(x=>x.trim()).filter(Boolean);const k=a.indexOf(t);if(k>=0){a.splice(k,1);el.classList.remove('on')}else{a.push(t);el.classList.add('on')}inp.value=a.join(', ')},
   pq(d){const m=ui.modal;m.qty=Math.max(1,Math.min(20,m.qty+d));$('#pqv').textContent=m.qty},
-  addCart(id){const p=db.products.find(x=>x.id===id);if(!p||!p.avail)return;for(const g of p.options||[]){const v=ui.modal.opts[g.name]||[];if(g.type==='single'&&v.length!==1){toast('Pilih satu opsi '+g.name);return}if(g.type==='multi'&&!v.length){toast('Pilih minimal satu opsi '+g.name);return}}
-    const note=($('#pnote').value||'').trim();const q=ui.modal.qty;const options=Object.entries(ui.modal.opts).map(([name,values])=>({name,values}));
+  addCart(id){const p=db.products.find(x=>x.id===id);if(!p)return;if(!p.avail){toast(Number(p.stock)<=0?p.name+' sedang habis':p.name+' tidak tersedia');return}for(const g of p.options||[]){const v=ui.modal.opts[g.name]||[];if(g.type==='single'&&v.length!==1){toast('Pilih satu opsi '+g.name);return}if(g.type==='multi'&&!v.length){toast('Pilih minimal satu opsi '+g.name);return}}
+    const q=ui.modal.qty,inCart=cartProductQty(id),stock=Number(p.stock)||0;if(inCart+q>stock){toast(`Stok ${p.name} tidak mencukupi. Tersedia ${stock}, sudah di keranjang ${inCart}, diminta tambahan ${q}.`);return}
+    const note=($('#pnote').value||'').trim();const options=Object.entries(ui.modal.opts).map(([name,values])=>({name,values}));
     const ex=ui.cart.find(i=>i.pid===id&&i.note===note&&JSON.stringify(i.options||[])===JSON.stringify(options));if(ex)ex.qty=Math.min(20,ex.qty+q);else ui.cart.push({pid:id,name:p.name,price:p.price,qty:q,note,options});ui.modal=null;render();toast(p.name+' ditambahkan')},
   openCart(){ui.modal={t:'cart'};render()},
-  cq(k,d){ui.cart[k].qty+=d;if(ui.cart[k].qty<=0)ui.cart.splice(k,1);if(ui.cart[k]&&ui.cart[k].qty>20)ui.cart[k].qty=20;render()},
+  cq(k,d){const i=ui.cart[k];if(!i)return;if(d>0){const p=db.products.find(x=>x.id===i.pid),stock=Number(p&&p.stock)||0,qty=cartProductQty(i.pid);if(qty+d>stock){toast(`Stok ${i.name} tidak mencukupi. Tersedia ${stock}.`);return}}i.qty+=d;if(i.qty<=0)ui.cart.splice(k,1);if(ui.cart[k]&&ui.cart[k].qty>20)ui.cart[k].qty=20;render()},
   async place(){
     if(ui.busy)return;
     if(!ui.table){ui.modal=null;render();toast('Pindai QR Code di meja Anda terlebih dulu');return}

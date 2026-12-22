@@ -58,7 +58,11 @@ async function client(user, pw) {
   r = await adm('GET', '/api/admin/transactions'); ok(r.j.orders.some((x) => x.id === o.id), 'transaksi tercatat');
   // pesanan kedua: batal oleh pelanggan lalu refund oleh admin
   r = await guest('POST', '/api/orders', { table: 2, order_type: 'takeaway', items: [{ pid: p1.id, qty: 1, options: [{ name: 'Suhu', values: ['Panas'] }] }] }); const o2 = r.j.order;
+  r = await guest('GET', '/api/menu'); const stockBeforeCancel = r.j.products.find((x) => x.id === p1.id).stock;
   r = await guest('POST', `/api/track/${o2.id}/cancel`, {}); ok(r.s === 200, 'pelanggan membatalkan pesanan miliknya');
+  r = await guest('GET', '/api/menu'); ok(r.j.products.find((x) => x.id === p1.id).stock === stockBeforeCancel + 1, 'stok dikembalikan setelah pesanan dibatalkan');
+  r = await kasir('POST', `/api/staff/orders/${o2.id}/status`, { status: 'cancelled' }); ok(r.s === 200, 'pembatalan pesanan yang sama idempoten');
+  r = await guest('GET', '/api/menu'); ok(r.j.products.find((x) => x.id === p1.id).stock === stockBeforeCancel + 1, 'stok tidak dikembalikan dua kali');
   const IMG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
   r = await adm('POST', '/api/admin/products', { cat: 1, name: 'Menu Uji Jahat', price: 12345, desc: 'x', emoji: '☕', img: true, avail: true, image: 'data:text/html;base64,PHNjcmlwdD4=' }); ok(r.s === 400, 'admin: gambar menu non-gambar ditolak');
   r = await adm('POST', '/api/admin/products', { cat: 1, name: 'Menu Uji', price: 12345, desc: 'x', emoji: '☕', img: true, avail: true, image: IMG }); ok(r.s === 201, 'admin: tambah menu dengan gambar');
