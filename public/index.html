@@ -161,6 +161,7 @@ async function loadStaff(){db.orders=(await api('GET','/api/staff/orders')).orde
 async function loadTab(){
   if(ui.route!=='admin')return;const t=ui.tab;
   if(t==='overview')db.ov=await api('GET','/api/admin/overview');
+  else if(t==='menu'||t==='cats')await loadMenu();
   else if(t==='report')db.rep=await api('GET','/api/admin/report?range='+ui.rep);
   else if(t==='trx')db.trx=(await api('GET','/api/admin/transactions')).orders;
   else if(t==='tables'||t==='users')Object.assign(db,await api('GET','/api/admin/data'));
@@ -174,7 +175,12 @@ const svg=k=>`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke
 const badge=(cls,t)=>`<span class="badge ${cls}">${t}</span>`;
 const sb=o=>badge('s-'+o.status,ST[o.status]);
 const pb=o=>badge('p-'+o.pay,PY[o.pay]);
-const optionText=o=>Object.entries(o.options||{}).map(([k,v])=>`${k}: ${Array.isArray(v)?v.join(', '):v}`).join(' · ');
+const optionText=o=>{
+  const options=o.options||{};
+  const entries=Array.isArray(options)?options.map((x,i)=>[x&&x.name||String(i),x&&x.values!==undefined?x.values:x]):Object.entries(options);
+  return entries.map(([k,v])=>`${k}: ${Array.isArray(v)?v.join(', '):v&&typeof v==='object'?Object.values(v).join(', '):v}`).join(' · ');
+};
+const stockLabel=stock=>stock<=0?badge('p-unpaid','Habis'):stock<=3?badge('p-waiting','Menipis'):badge('p-paid','Tersedia');
 
 /* ---------- routing ---------- */
 const ROUTES=['menu','track','login','admin','cashier','kitchen'];
@@ -253,7 +259,7 @@ function menuList(){
   const R=q?[]:L.filter(p=>p.rec&&p.avail);
   return (R.length?`<div class="tiles">${R.map(p=>`<div class="tile" onclick="A.openProduct(${p.id})"><div class="im">${pimg(p,88)}</div><span>${esc(p.name)}</span></div>`).join('')}</div>`:'')+
   `<div class="sec">${q?'Hasil pencarian':ui.cat==='all'?'Semua menu':esc(cname(ui.cat))}</div>`+
-  L.map(p=>`<div class="item ${p.avail?'':'off'}" onclick="A.openProduct(${p.id})"><div class="th">${pimg(p,50)}</div><div style="flex:1;min-width:0"><div class="nm">${esc(p.name)}</div><div class="ds">${esc(p.desc)}</div></div><div style="text-align:right"><div class="pr">${rp(p.price)}</div>${p.avail?'<div class="add">+</div>':'<span class="badge s-cancelled">Habis</span>'}</div></div>`).join('');
+  L.map(p=>`<div class="item ${p.avail?'':'off'}" onclick="A.openProduct(${p.id})"><div class="th">${pimg(p,50)}</div><div style="flex:1;min-width:0"><div class="nm">${esc(p.name)}</div><div class="ds">${esc(p.desc)}</div>${p.stock<=3?stockLabel(p.stock):''}</div><div style="text-align:right"><div class="pr">${rp(p.price)}</div>${p.avail?'<div class="add">+</div>':'<span class="badge s-cancelled">Habis</span>'}</div></div>`).join('');
 }
 function stepper(o){
   if(o.status==='cancelled')return '';
@@ -324,7 +330,7 @@ function aOverview(){
   <div class="card" style="overflow:auto"><h3 style="margin-bottom:8px">Pesanan terbaru</h3>${orderTable(o.recent)}</div>`;
 }
 function orderTable(L){return L.length?`<table><tr><th>Kode</th><th>Meja</th><th>Item</th><th>Total</th><th>Status</th><th>Bayar</th></tr>${L.map(o=>`<tr><td>${esc(o.code)}<div class="mute">${fD(o.created)} ${fT(o.created)}</div></td><td>${o.table}</td><td>${o.items.map(i=>i.qty+'× '+esc(i.name)).join(', ')}</td><td>${rp(o.total)}</td><td>${sb(o)}</td><td>${pb(o)}</td></tr>`).join('')}</table>`:'<div class="empty">Belum ada pesanan.</div>'}
-function aMenu(){return `<div class="row" style="margin-bottom:10px"><h2>Manajemen Menu</h2><div class="sp"></div><button class="btn pri" onclick="A.formProduct()">+ Tambah Menu</button></div><div class="card" style="overflow:auto"><table><tr><th></th><th>Nama</th><th>Kategori</th><th>Harga</th><th>Tersedia</th><th></th></tr>${db.products.map(p=>`<tr><td>${pimg(p,36)}</td><td><b>${esc(p.name)}</b></td><td>${esc(cname(p.cat))}</td><td>${rp(p.price)}</td><td><input type="checkbox" style="width:auto" ${p.avail?'checked':''} onchange="A.toggleAvail(${p.id},this.checked)"></td><td style="white-space:nowrap"><button class="btn sm" onclick="A.formProduct(${p.id})">Ubah</button> <button class="btn sm bad" onclick="A.ask('Hapus menu ${esc(p.name).replace(/'/g,'')}?','delProduct',${p.id})">Hapus</button></td></tr>`).join('')}</table></div>`}
+function aMenu(){return `<div class="row" style="margin-bottom:10px"><h2>Manajemen Menu</h2><div class="sp"></div><button class="btn pri" onclick="A.formProduct()">+ Tambah Menu</button></div><div class="card" style="overflow:auto"><table><tr><th></th><th>Nama</th><th>Kategori</th><th>Harga</th><th>Stok</th><th>Status stok</th><th>Aktif</th><th></th></tr>${db.products.map(p=>`<tr><td>${pimg(p,36)}</td><td><b>${esc(p.name)}</b></td><td>${esc(cname(p.cat))}</td><td>${rp(p.price)}</td><td>${p.stock}</td><td>${stockLabel(p.stock)}</td><td><input type="checkbox" aria-label="Aktifkan ${esc(p.name)}" style="width:auto" ${(p.active===undefined?p.avail:p.active)?'checked':''} onchange="A.toggleAvail(${p.id},this.checked)"></td><td style="white-space:nowrap"><button class="btn sm" onclick="A.formProduct(${p.id})">Ubah</button> <button class="btn sm bad" onclick="A.ask('Hapus menu ${esc(p.name).replace(/'/g,'')}?','delProduct',${p.id})">Hapus</button></td></tr>`).join('')}</table></div>`}
 function aCats(){return `<div class="row" style="margin-bottom:10px"><h2>Kategori</h2><div class="sp"></div><button class="btn pri" onclick="A.formCat()">+ Tambah Kategori</button></div><div class="card"><table><tr><th>Nama</th><th>Jumlah menu</th><th></th></tr>${db.cats.map(c=>`<tr><td><b>${esc(c.name)}</b></td><td>${db.products.filter(p=>p.cat===c.id).length}</td><td style="text-align:right"><button class="btn sm" onclick="A.formCat(${c.id})">Ubah</button> <button class="btn sm bad" onclick="A.ask('Hapus kategori ini?','delCat',${c.id})">Hapus</button></td></tr>`).join('')}</table></div>`}
 function aTables(){return `<div class="row noprint" style="margin-bottom:10px"><h2>Meja & QR Generator</h2><div class="sp"></div><button class="btn" onclick="window.print()">🖨 Cetak semua QR</button><button class="btn pri" onclick="A.formTable()">+ Tambah Meja</button></div>
 <p class="mute noprint">Cetak dan tempel QR di masing-masing meja. Saat dipindai, pelanggan langsung terhubung ke nomor mejanya: <code>${esc(location.origin)}/?meja=NOMOR</code></p>
@@ -371,11 +377,12 @@ function modalHTML(){
     <div class="row" style="margin-top:14px"><div class="sp"></div><button class="btn" onclick="A.close()">Batal</button><button class="btn pri" onclick="A.pay('${o.id}')">Tandai Lunas</button></div>`}
   if(m.t==='receipt'){const o=db.orders.find(x=>x.id===m.d);if(!o)return '';
     h=`<h3 class="noprint">Struk</h3><div class="recv printable" id="rtxt">${esc(receipt(o))}</div><div class="row noprint" style="margin-top:12px"><div class="sp"></div><button class="btn" onclick="A.close()">Tutup</button><button class="btn" onclick="A.copyReceipt('${o.id}')">Salin</button><button class="btn pri" onclick="window.print()">🖨 Cetak</button></div>`}
-  if(m.t==='fproduct'){const p=m.d?db.products.find(x=>x.id===m.d):{name:'',cat:db.cats[0]&&db.cats[0].id,price:'',emoji:'🍽️',desc:'',avail:true,img:false,image:'',rec:false,options:[]};
+  if(m.t==='fproduct'){const p=m.d?db.products.find(x=>x.id===m.d):{name:'',cat:db.cats[0]&&db.cats[0].id,price:'',emoji:'🍽️',desc:'',avail:true,img:false,image:'',rec:false,stock:100,options:[]};
     h=`<h3>${m.d?'Ubah':'Tambah'} Menu</h3><form onsubmit="A.saveProduct(event,${m.d||0})"><label>Nama</label><input name="name" value="${esc(p.name)}" required maxlength="60"><div class="row"><div style="flex:1"><label>Kategori</label><select name="cat">${db.cats.map(c=>`<option value="${c.id}" ${c.id===p.cat?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div><div style="flex:1"><label>Harga (Rp)</label><input name="price" type="number" min="0" value="${p.price}" required></div><div style="width:80px"><label>Ikon</label><input name="emoji" value="${esc(p.emoji)}" maxlength="8"></div></div><label>Deskripsi</label><textarea name="desc" rows="2" maxlength="200">${esc(p.desc)}</textarea>
+    <label>Stok tersedia</label><input name="stock" type="number" min="0" max="100000000" value="${p.stock}" required>
     <label>Foto menu (opsional — PNG/JPEG/WebP, otomatis dikecilkan, maks ±300 KB)</label><input type="file" id="pfile" accept="image/png,image/jpeg,image/webp" onchange="A.prodFile(this)"><img id="ppv" src="${esc(p.image||'')}" alt="Foto menu" style="display:${p.image?'block':'none'};max-width:220px;width:100%;height:140px;object-fit:cover;margin-top:8px;border-radius:12px;border:1.5px solid var(--ink)"><button type="button" class="btn sm bad" id="pclr" style="display:${p.image?'inline-block':'none'};margin-top:6px" onclick="A.clearProdImg()">Hapus foto</button>
-    <label>Opsi pilihan pelanggan</label><textarea name="options" rows="5" maxlength="4000" placeholder='[{"name":"Suhu","type":"single","choices":["Panas","Dingin"]}]'>${esc(JSON.stringify(p.options||[]))}</textarea><div class="mute">Gunakan <b>single</b> jika pelanggan hanya boleh memilih satu, atau <b>multi</b> jika boleh memilih bersamaan.</div>
-    <label><input type="checkbox" name="avail" style="width:auto" ${p.avail?'checked':''}> Tersedia</label><label><input type="checkbox" name="img" style="width:auto" ${p.img?'checked':''}> Pakai gambar cangkir kopi (hanya jika foto menu kosong)</label><label><input type="checkbox" name="rec" style="width:auto" ${p.rec?'checked':''}> Tampil di Rekomendasi (baris tile di beranda)</label>
+    <label>Opsi pilihan pelanggan</label><div class="mute">Atur apakah pelanggan memilih satu opsi atau beberapa opsi sekaligus.</div><div id="optionEditor">${(ui.productOptions||[]).map((g,gi)=>`<div class="card" style="margin:8px 0;padding:10px"><div class="row"><input aria-label="Nama grup opsi" value="${esc(g.name)}" placeholder="Nama opsi" oninput="A.editOptionGroup(${gi},'name',this.value)" style="flex:1"><select aria-label="Cara memilih" onchange="A.editOptionGroup(${gi},'type',this.value)" style="width:auto"><option value="single" ${g.type!=='multi'?'selected':''}>Pilih satu</option><option value="multi" ${g.type==='multi'?'selected':''}>Boleh pilih beberapa</option></select><button type="button" class="btn sm bad" onclick="A.removeOptionGroup(${gi})">Hapus opsi</button></div>${(g.choices||[]).map((choice,ci)=>`<div class="row" style="margin-top:6px"><input aria-label="Pilihan opsi" value="${esc(choice)}" placeholder="Nama pilihan" oninput="A.editOptionChoice(${gi},${ci},this.value)" style="flex:1"><button type="button" class="btn sm bad" onclick="A.removeOptionChoice(${gi},${ci})">Hapus pilihan</button></div>`).join('')}<button type="button" class="btn sm" style="margin-top:8px" onclick="A.addOptionChoice(${gi})">+ Tambah pilihan</button></div>`).join('')}</div><button type="button" class="btn sm" onclick="A.addOptionGroup()">+ Tambah opsi</button>
+    <label><input type="checkbox" name="avail" style="width:auto" ${(p.active===undefined?p.avail:p.active)?'checked':''}> Menu aktif</label><label><input type="checkbox" name="img" style="width:auto" ${p.img?'checked':''}> Pakai gambar cangkir kopi (hanya jika foto menu kosong)</label><label><input type="checkbox" name="rec" style="width:auto" ${p.rec?'checked':''}> Tampil di Rekomendasi (baris tile di beranda)</label>
     <div class="row" style="margin-top:12px"><div class="sp"></div><button type="button" class="btn" onclick="A.close()">Batal</button><button class="btn pri">Simpan</button></div></form>`}
   if(m.t==='fcat'){const c=m.d?db.cats.find(x=>x.id===m.d):{name:''};h=`<h3>${m.d?'Ubah':'Tambah'} Kategori</h3><form onsubmit="A.saveCat(event,${m.d||0})"><label>Nama kategori</label><input name="name" value="${esc(c.name)}" required maxlength="40"><div class="row" style="margin-top:12px"><div class="sp"></div><button type="button" class="btn" onclick="A.close()">Batal</button><button class="btn pri">Simpan</button></div></form>`}
   if(m.t==='ftable')h=`<h3>Tambah Meja</h3><form onsubmit="A.saveTable(event)"><label>Nomor meja</label><input name="no" type="number" min="1" value="${Math.max(0,...db.tables.map(t=>t.no))+1}" required><label>Jumlah kursi</label><input name="seats" type="number" min="1" value="4" required><div class="row" style="margin-top:12px"><div class="sp"></div><button type="button" class="btn" onclick="A.close()">Batal</button><button class="btn pri">Simpan</button></div></form>`;
@@ -441,9 +448,17 @@ const A=window.A={
   tab(k){ui.tab=k;render();A.reloadTab()},
   async reloadTab(){await loadTab();render()},
   async toggleAvail(id,v){await api('PATCH','/api/admin/products/'+id+'/available',{avail:v});await loadMenu();render()},
-  formProduct(id){ui.pimgU=undefined;ui.modal={t:'fproduct',d:id||0};render()},
-  async saveProduct(e,id){e.preventDefault();const f=new FormData(e.target);const cur=id?db.products.find(x=>x.id===id):null;let options=[];try{options=JSON.parse(f.get('options')||'[]');if(!Array.isArray(options))throw 0}catch(e){toast('Format opsi menu tidak valid');return}
+  formProduct(id){ui.pimgU=undefined;const p=id?db.products.find(x=>x.id===id):null;ui.productOptions=JSON.parse(JSON.stringify(p&&p.options||[]));ui.productStockOriginal=p?p.stock:100;ui.modal={t:'fproduct',d:id||0};render()},
+  editOptionGroup(i,k,v){ui.productOptions[i][k]=v},
+  editOptionChoice(i,j,v){ui.productOptions[i].choices[j]=v},
+  addOptionGroup(){if(ui.productOptions.length>=10){toast('Maksimal 10 grup opsi');return}ui.productOptions.push({name:'Opsi baru',type:'single',choices:['Pilihan 1']});render()},
+  removeOptionGroup(i){ui.productOptions.splice(i,1);render()},
+  addOptionChoice(i){if(ui.productOptions[i].choices.length>=20){toast('Maksimal 20 pilihan per grup');return}ui.productOptions[i].choices.push('Pilihan baru');render()},
+  removeOptionChoice(i,j){ui.productOptions[i].choices.splice(j,1);render()},
+  async saveProduct(e,id){e.preventDefault();const f=new FormData(e.target);const cur=id?db.products.find(x=>x.id===id):null;
+    const options=ui.productOptions.map(g=>({...g,choices:g.choices.filter(c=>c.trim())})).filter(g=>g.name.trim()&&g.choices.length);
     const d={name:f.get('name'),cat:+f.get('cat'),price:+f.get('price'),emoji:f.get('emoji'),desc:f.get('desc'),avail:!!f.get('avail'),img:!!f.get('img'),rec:!!f.get('rec'),image:ui.pimgU!==undefined?ui.pimgU:((cur&&cur.image)||''),options};
+    if(!id||+f.get('stock')!==ui.productStockOriginal)d.stock=+f.get('stock');
     await api(id?'PUT':'POST','/api/admin/products'+(id?'/'+id:''),d);await loadMenu();ui.pimgU=undefined;ui.modal=null;render()},
   async delProduct(id){await api('DELETE','/api/admin/products/'+id);await loadMenu();render()},
   formCat(id){ui.modal={t:'fcat',d:id||0};render()},
